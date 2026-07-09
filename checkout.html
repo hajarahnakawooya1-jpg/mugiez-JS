@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Checkout — Mugiez Hotel & Apartments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="container">
+    <a href="index.html" class="logo">Mugiez <span>Hotel</span></a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="menu.html">Menu</a>
+      <a href="track.html">Track Order</a>
+      <a href="cart.html" class="cart-link">🛒 Cart <span id="cart-count" class="cart-badge">0</span></a>
+    </div>
+  </div>
+</nav>
+
+<div class="container page-heading">
+  <h1>Checkout</h1>
+  <p>Confirm your details — we'll send your order over WhatsApp.</p>
+</div>
+
+<div class="container" style="max-width:600px; padding-bottom:60px;">
+  <div id="checkout-content"></div>
+</div>
+
+<footer>
+  <div class="container">
+    &copy; 2026 Mugiez Hotel & Apartments. All rights reserved.
+  </div>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/storage.js"></script>
+<script>
+function render() {
+  const items = getCartDetailed();
+  const content = document.getElementById("checkout-content");
+
+  if (items.length === 0) {
+    content.innerHTML = `<div class="empty-state"><div class="icon">🛒</div><p>Your cart is empty.</p>
+      <a href="menu.html" class="btn btn-outline" style="margin-top:16px;">Browse Menu</a></div>`;
+    return;
+  }
+
+  const type = getOrderType();
+  const subtotal = getCartSubtotal();
+  const fee = type === "delivery" ? RESTAURANT.deliveryFee : 0;
+  const total = subtotal + fee;
+
+  content.innerHTML = `
+    <div class="summary-box">
+      ${items.map(i => `<div class="summary-row"><span>${i.qty} × ${i.name}</span><span>${formatCurrency(i.lineTotal)}</span></div>`).join("")}
+      <div class="summary-row"><span>${type === "delivery" ? "Delivery Fee" : "Pickup"}</span><span>${fee === 0 ? "FREE" : formatCurrency(fee)}</span></div>
+      <div class="summary-row total"><span>Total</span><span class="value">${formatCurrency(total)}</span></div>
+    </div>
+
+    <form id="checkout-form">
+      <div class="form-group">
+        <label for="cust-name">Full Name</label>
+        <input type="text" id="cust-name" required placeholder="e.g. Hajarah Namuli">
+      </div>
+      <div class="form-group">
+        <label for="cust-phone">Phone Number</label>
+        <input type="tel" id="cust-phone" required placeholder="e.g. 07XXXXXXXX">
+      </div>
+      <div class="form-group" id="address-group" style="${type === 'delivery' ? '' : 'display:none;'}">
+        <label for="cust-address">Delivery Address</label>
+        <input type="text" id="cust-address" placeholder="e.g. Ntinda, Kampala" ${type === 'delivery' ? 'required' : ''}>
+      </div>
+      <div class="form-group">
+        <label for="cust-notes">Notes (optional)</label>
+        <textarea id="cust-notes" rows="2" placeholder="e.g. less spicy, no onions"></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Place Order via WhatsApp</button>
+    </form>
+  `;
+
+  document.getElementById("checkout-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    placeOrder(items, type, subtotal, fee, total);
+  });
+}
+
+function placeOrder(items, type, subtotal, fee, total) {
+  const name = document.getElementById("cust-name").value.trim();
+  const phone = document.getElementById("cust-phone").value.trim();
+  const address = type === "delivery" ? document.getElementById("cust-address").value.trim() : "";
+  const notes = document.getElementById("cust-notes").value.trim();
+
+  const orderId = generateOrderId();
+  const order = {
+    orderId,
+    items: items.map(i => ({ name: i.name, qty: i.qty, price: i.price, lineTotal: i.lineTotal })),
+    orderType: type,
+    subtotal, fee, total,
+    customer: { name, phone, address, notes },
+    status: "Order Received",
+    timestamp: Date.now()
+  };
+  saveOrder(order);
+  clearCart();
+  updateCartBadge();
+
+  // Build WhatsApp message
+  let msg = `*New Order — ${RESTAURANT.name}*\n`;
+  msg += `Order ID: ${orderId}\n`;
+  msg += `Type: ${type === "delivery" ? "Delivery" : "Pickup"}\n\n`;
+  order.items.forEach(i => { msg += `${i.qty} x ${i.name} — ${formatCurrency(i.lineTotal)}\n`; });
+  msg += `\nSubtotal: ${formatCurrency(subtotal)}\n`;
+  msg += `${type === "delivery" ? "Delivery Fee" : "Pickup"}: ${fee === 0 ? "FREE" : formatCurrency(fee)}\n`;
+  msg += `*Total: ${formatCurrency(total)}*\n\n`;
+  msg += `Name: ${name}\nPhone: ${phone}\n`;
+  if (address) msg += `Address: ${address}\n`;
+  if (notes) msg += `Notes: ${notes}\n`;
+
+  const waUrl = `https://wa.me/${RESTAURANT.whatsappNumber}?text=${encodeURIComponent(msg)}`;
+  window.open(waUrl, "_blank");
+
+  window.location.href = `track.html?order=${orderId}`;
+}
+
+document.addEventListener("DOMContentLoaded", render);
+</script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Track Order — Mugiez Hotel & Apartments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="container">
+    <a href="index.html" class="logo">Mugiez <span>Hotel</span></a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="menu.html">Menu</a>
+      <a href="track.html" class="active">Track Order</a>
+      <a href="cart.html" class="cart-link">🛒 Cart <span id="cart-count" class="cart-badge">0</span></a>
+    </div>
+  </div>
+</nav>
+
+<div class="container page-heading">
+  <h1>Track Your Order</h1>
+  <p>Enter your order ID to see its current status.</p>
+</div>
+
+<div class="container" style="max-width:600px; padding-bottom:60px;">
+  <div class="track-search">
+    <input type="text" id="order-id-input" placeholder="e.g. MGZ-123456789">
+    <button class="btn btn-primary" id="track-btn">Track</button>
+  </div>
+  <div id="track-result"></div>
+</div>
+
+<footer>
+  <div class="container">
+    &copy; 2026 Mugiez Hotel & Apartments. All rights reserved.
+  </div>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/storage.js"></script>
+<script>
+const STEPS_PICKUP = ["Order Received", "Preparing", "Ready for Pickup", "Completed"];
+const STEPS_DELIVERY = ["Order Received", "Preparing", "Out for Delivery", "Completed"];
+
+function renderOrder(orderId) {
+  const order = getOrderById(orderId);
+  const result = document.getElementById("track-result");
+
+  if (!order) {
+    result.innerHTML = `<div class="empty-state"><div class="icon">🔎</div><p>No order found with that ID on this device.</p></div>`;
+    return;
+  }
+
+  const status = getSimulatedStatus(order);
+  const steps = order.orderType === "delivery" ? STEPS_DELIVERY : STEPS_PICKUP;
+  const currentIdx = steps.indexOf(status);
+
+  result.innerHTML = `
+    <div class="order-card">
+      <h3 style="margin-bottom:6px;">${order.orderId}</h3>
+      <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:20px;">
+        Placed ${new Date(order.timestamp).toLocaleString()} · ${order.orderType === "delivery" ? "Delivery" : "Pickup"}
+      </p>
+
+      <div class="status-track">
+        ${steps.map((step, i) => `
+          <div class="status-step ${i < currentIdx ? 'done' : ''} ${i === currentIdx ? 'current' : ''}">
+            <div class="dot">${i < currentIdx ? '✓' : i + 1}</div>
+            <span class="label">${step}</span>
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="summary-box">
+        ${order.items.map(i => `<div class="summary-row"><span>${i.qty} × ${i.name}</span><span>${formatCurrency(i.lineTotal)}</span></div>`).join("")}
+        <div class="summary-row"><span>Fee</span><span>${order.fee === 0 ? "FREE" : formatCurrency(order.fee)}</span></div>
+        <div class="summary-row total"><span>Total</span><span class="value">${formatCurrency(order.total)}</span></div>
+      </div>
+    </div>
+  `;
+}
+
+function doTrack() {
+  const id = document.getElementById("order-id-input").value.trim();
+  if (id) {
+    renderOrder(id);
+    // reflect in URL for shareable/refreshable link
+    history.replaceState(null, "", `track.html?order=${encodeURIComponent(id)}`);
+  }
+}
+
+document.getElementById("track-btn").addEventListener("click", doTrack);
+document.getElementById("order-id-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") doTrack();
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  const params = new URLSearchParams(window.location.search);
+  const orderId = params.get("order");
+  if (orderId) {
+    document.getElementById("order-id-input").value = orderId;
+    renderOrder(orderId);
+  }
+  // Auto-refresh status every 15s so the simulated progress updates live
+  setInterval(() => {
+    const id = document.getElementById("order-id-input").value.trim();
+    if (id && getOrderById(id)) renderOrder(id);
+  }, 15000);
+});
+</script>
+</body>
+</html>

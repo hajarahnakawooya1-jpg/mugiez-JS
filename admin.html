@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Mugiez Hotel & Apartments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="container">
+    <a href="index.html" class="logo">Mugiez <span>Hotel</span></a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="menu.html">Menu</a>
+      <a href="track.html">Track Order</a>
+      <a href="cart.html" class="cart-link">🛒 Cart <span id="cart-count" class="cart-badge">0</span></a>
+    </div>
+  </div>
+</nav>
+
+<div id="login-view" class="login-box">
+  <h2>Admin Login</h2>
+  <p>Staff access only</p>
+  <div class="form-group">
+    <input type="password" id="admin-password" placeholder="Enter admin password">
+  </div>
+  <button class="btn btn-primary btn-block" id="login-btn">Log In</button>
+  <p class="error-text" id="login-error">Incorrect password.</p>
+</div>
+
+<div id="admin-view" class="container" style="display:none; padding-bottom:60px;">
+  <div class="page-heading">
+    <h1>Admin Dashboard</h1>
+    <p>Manage your menu, categories, and view incoming orders.</p>
+  </div>
+
+  <div class="admin-tabs">
+    <div class="admin-tab active" data-tab="menu-panel">Menu Items</div>
+    <div class="admin-tab" data-tab="cat-panel">Categories</div>
+    <div class="admin-tab" data-tab="orders-panel">Orders</div>
+  </div>
+
+  <!-- MENU PANEL -->
+  <div class="admin-panel active" id="menu-panel">
+    <form class="admin-form-grid" id="menu-form">
+      <div class="form-group">
+        <label>Item Name</label>
+        <input type="text" id="item-name" required>
+      </div>
+      <div class="form-group">
+        <label>Price (UGX)</label>
+        <input type="number" id="item-price" required min="0">
+      </div>
+      <div class="form-group">
+        <label>Category</label>
+        <select id="item-category" required></select>
+      </div>
+      <div class="form-group">
+        <label>Emoji Icon</label>
+        <input type="text" id="item-emoji" placeholder="e.g. 🍗" maxlength="4">
+      </div>
+      <div class="full">
+        <button type="submit" class="btn btn-primary" id="menu-submit-btn">Add Item</button>
+        <button type="button" class="btn btn-outline" id="menu-cancel-btn" style="display:none;">Cancel Edit</button>
+      </div>
+    </form>
+
+    <table>
+      <thead><tr><th></th><th>Item</th><th>Category</th><th>Price</th><th></th></tr></thead>
+      <tbody id="menu-table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- CATEGORIES PANEL -->
+  <div class="admin-panel" id="cat-panel">
+    <form class="admin-form-grid" id="cat-form">
+      <div class="form-group full">
+        <label>Category Name</label>
+        <input type="text" id="cat-name" required>
+      </div>
+      <div class="full">
+        <button type="submit" class="btn btn-primary">Add Category</button>
+      </div>
+    </form>
+    <table>
+      <thead><tr><th>Category</th><th>Items</th><th></th></tr></thead>
+      <tbody id="cat-table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- ORDERS PANEL -->
+  <div class="admin-panel" id="orders-panel">
+    <table>
+      <thead><tr><th>Order ID</th><th>Customer</th><th>Type</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
+      <tbody id="orders-table-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    &copy; 2026 Mugiez Hotel & Apartments. All rights reserved.
+  </div>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/storage.js"></script>
+<script>
+// NOTE: This is a simple client-side password check for coursework purposes only.
+// It is NOT real security — anyone viewing the page source can see the password.
+// A production app would check credentials against a real backend.
+const ADMIN_PASSWORD = "mugiez2026";
+
+document.getElementById("login-btn").addEventListener("click", tryLogin);
+document.getElementById("admin-password").addEventListener("keydown", e => { if (e.key === "Enter") tryLogin(); });
+
+function tryLogin() {
+  const val = document.getElementById("admin-password").value;
+  if (val === ADMIN_PASSWORD) {
+    sessionStorage.setItem("mugiez_admin", "1");
+    showAdmin();
+  } else {
+    document.getElementById("login-error").style.display = "block";
+  }
+}
+
+function showAdmin() {
+  document.getElementById("login-view").style.display = "none";
+  document.getElementById("admin-view").style.display = "block";
+  renderMenuTable();
+  populateCategoryDropdown();
+  renderCatTable();
+  renderOrdersTable();
+}
+
+// ---------- Tabs ----------
+document.querySelectorAll(".admin-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".admin-tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".admin-panel").forEach(p => p.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById(tab.dataset.tab).classList.add("active");
+  });
+});
+
+// ---------- Menu CRUD ----------
+let editingId = null;
+
+function populateCategoryDropdown() {
+  const select = document.getElementById("item-category");
+  select.innerHTML = getCategories().map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+}
+
+function renderMenuTable() {
+  const menu = getMenu();
+  const cats = getCategories();
+  const body = document.getElementById("menu-table-body");
+
+  if (menu.length === 0) {
+    body.innerHTML = `<tr><td colspan="5">No menu items yet.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = menu.map(item => {
+    const cat = cats.find(c => c.id === item.categoryId);
+    return `<tr>
+      <td>${item.emoji || "🍽️"}</td>
+      <td>${item.name}</td>
+      <td>${cat ? cat.name : "—"}</td>
+      <td>${formatCurrency(item.price)}</td>
+      <td>
+        <button class="icon-btn" data-action="edit" data-id="${item.id}">Edit</button>
+        <button class="icon-btn" data-action="delete" data-id="${item.id}">Delete</button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  body.querySelectorAll("[data-action='edit']").forEach(btn => {
+    btn.addEventListener("click", () => startEdit(btn.dataset.id));
+  });
+  body.querySelectorAll("[data-action='delete']").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (confirm("Delete this menu item?")) {
+        deleteMenuItem(btn.dataset.id);
+        renderMenuTable();
+      }
+    });
+  });
+}
+
+function startEdit(id) {
+  const item = getMenu().find(m => m.id === id);
+  if (!item) return;
+  editingId = id;
+  document.getElementById("item-name").value = item.name;
+  document.getElementById("item-price").value = item.price;
+  document.getElementById("item-category").value = item.categoryId;
+  document.getElementById("item-emoji").value = item.emoji || "";
+  document.getElementById("menu-submit-btn").textContent = "Save Changes";
+  document.getElementById("menu-cancel-btn").style.display = "inline-block";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+document.getElementById("menu-cancel-btn").addEventListener("click", () => {
+  editingId = null;
+  document.getElementById("menu-form").reset();
+  document.getElementById("menu-submit-btn").textContent = "Add Item";
+  document.getElementById("menu-cancel-btn").style.display = "none";
+});
+
+document.getElementById("menu-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const data = {
+    name: document.getElementById("item-name").value.trim(),
+    price: parseInt(document.getElementById("item-price").value, 10),
+    categoryId: document.getElementById("item-category").value,
+    emoji: document.getElementById("item-emoji").value.trim() || "🍽️"
+  };
+  if (editingId) {
+    updateMenuItem(editingId, data);
+    editingId = null;
+    document.getElementById("menu-submit-btn").textContent = "Add Item";
+    document.getElementById("menu-cancel-btn").style.display = "none";
+  } else {
+    addMenuItem(data);
+  }
+  e.target.reset();
+  renderMenuTable();
+});
+
+// ---------- Categories ----------
+function renderCatTable() {
+  const cats = getCategories();
+  const menu = getMenu();
+  const body = document.getElementById("cat-table-body");
+
+  if (cats.length === 0) {
+    body.innerHTML = `<tr><td colspan="3">No categories yet.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = cats.map(cat => {
+    const count = menu.filter(m => m.categoryId === cat.id).length;
+    return `<tr>
+      <td>${cat.name}</td>
+      <td>${count}</td>
+      <td><button class="icon-btn" data-id="${cat.id}">Delete</button></td>
+    </tr>`;
+  }).join("");
+
+  body.querySelectorAll(".icon-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const cat = getCategories().find(c => c.id === btn.dataset.id);
+      const inUse = getMenu().some(m => m.categoryId === cat.id);
+      if (inUse) {
+        alert("This category still has menu items assigned to it. Reassign or delete those items first.");
+        return;
+      }
+      if (confirm(`Delete category "${cat.name}"?`)) {
+        deleteCategory(cat.id);
+        renderCatTable();
+        populateCategoryDropdown();
+      }
+    });
+  });
+}
+
+document.getElementById("cat-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("cat-name").value.trim();
+  if (name) {
+    addCategory(name);
+    e.target.reset();
+    renderCatTable();
+    populateCategoryDropdown();
+  }
+});
+
+// ---------- Orders ----------
+function renderOrdersTable() {
+  const orders = getOrders().slice().reverse(); // newest first
+  const body = document.getElementById("orders-table-body");
+
+  if (orders.length === 0) {
+    body.innerHTML = `<tr><td colspan="6">No orders placed yet on this device.</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = orders.map(order => {
+    const status = getSimulatedStatus(order);
+    const isDone = status === "Completed";
+    return `<tr>
+      <td>${order.orderId}</td>
+      <td>${order.customer.name}<br><span style="color:var(--text-muted); font-size:0.8rem;">${order.customer.phone}</span></td>
+      <td>${order.orderType === "delivery" ? "Delivery" : "Pickup"}</td>
+      <td>${formatCurrency(order.total)}</td>
+      <td><span class="badge-status ${isDone ? 'completed' : ''}">${status}</span></td>
+      <td>${new Date(order.timestamp).toLocaleString()}</td>
+    </tr>`;
+  }).join("");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (sessionStorage.getItem("mugiez_admin") === "1") {
+    showAdmin();
+  }
+});
+</script>
+</body>
+</html>

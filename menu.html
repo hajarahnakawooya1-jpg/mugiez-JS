@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Menu — Mugiez Hotel & Apartments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="container">
+    <a href="index.html" class="logo">Mugiez <span>Hotel</span></a>
+    <div class="nav-links">
+      <a href="index.html">Home</a>
+      <a href="menu.html" class="active">Menu</a>
+      <a href="track.html">Track Order</a>
+      <a href="cart.html" class="cart-link">🛒 Cart <span id="cart-count" class="cart-badge">0</span></a>
+    </div>
+  </div>
+</nav>
+
+<div class="container page-heading">
+  <h1>Our Menu</h1>
+  <p>Tap a category to filter, adjust quantity, and add to your cart.</p>
+</div>
+
+<div class="container menu-layout">
+  <aside class="category-sidebar">
+    <h4>Categories</h4>
+    <ul id="category-list"></ul>
+  </aside>
+  <div class="menu-grid" id="menu-grid"></div>
+</div>
+
+<footer>
+  <div class="container">
+    &copy; 2026 Mugiez Hotel & Apartments. All rights reserved.
+  </div>
+</footer>
+
+<script src="js/data.js"></script>
+<script src="js/storage.js"></script>
+<script>
+let activeCategory = "all";
+let qtyState = {}; // { menuItemId: qty } for the stepper before adding to cart
+
+function renderCategories() {
+  const cats = getCategories();
+  const menu = getMenu();
+  const list = document.getElementById("category-list");
+  const allCount = menu.length;
+
+  let html = `<li class="category-item ${activeCategory === 'all' ? 'active' : ''}" data-cat="all">
+    <span>All Items</span><span class="count">${allCount}</span></li>`;
+
+  cats.forEach(cat => {
+    const count = menu.filter(m => m.categoryId === cat.id).length;
+    html += `<li class="category-item ${activeCategory === cat.id ? 'active' : ''}" data-cat="${cat.id}">
+      <span>${cat.name}</span><span class="count">${count}</span></li>`;
+  });
+
+  list.innerHTML = html;
+  list.querySelectorAll(".category-item").forEach(el => {
+    el.addEventListener("click", () => {
+      activeCategory = el.dataset.cat;
+      renderCategories();
+      renderMenu();
+    });
+  });
+}
+
+function renderMenu() {
+  const menu = getMenu();
+  const filtered = activeCategory === "all" ? menu : menu.filter(m => m.categoryId === activeCategory);
+  const grid = document.getElementById("menu-grid");
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><div class="icon">🍽️</div><p>No items in this category yet.</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(item => {
+    const qty = qtyState[item.id] || 1;
+    return `
+      <div class="menu-card">
+        <div class="thumb">${item.emoji || "🍽️"}</div>
+        <h3>${item.name}</h3>
+        <div class="price">${formatCurrency(item.price)}</div>
+        <div class="card-actions">
+          <div class="qty-stepper">
+            <button data-action="dec" data-id="${item.id}">−</button>
+            <span id="qty-${item.id}">${qty}</span>
+            <button data-action="inc" data-id="${item.id}">+</button>
+          </div>
+          <button class="btn btn-primary btn-sm" data-action="add" data-id="${item.id}">Add</button>
+        </div>
+      </div>`;
+  }).join("");
+
+  grid.querySelectorAll("[data-action='inc']").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      qtyState[id] = (qtyState[id] || 1) + 1;
+      document.getElementById("qty-" + id).textContent = qtyState[id];
+    });
+  });
+  grid.querySelectorAll("[data-action='dec']").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      qtyState[id] = Math.max(1, (qtyState[id] || 1) - 1);
+      document.getElementById("qty-" + id).textContent = qtyState[id];
+    });
+  });
+  grid.querySelectorAll("[data-action='add']").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      const qty = qtyState[id] || 1;
+      addToCart(id, qty);
+      updateCartBadge();
+      qtyState[id] = 1;
+      document.getElementById("qty-" + id).textContent = 1;
+      btn.textContent = "Added ✓";
+      setTimeout(() => { btn.textContent = "Add"; }, 900);
+    });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderCategories();
+  renderMenu();
+});
+</script>
+</body>
+</html>
